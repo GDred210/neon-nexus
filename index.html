@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Neon Nexus</title>
+  <style>
+    :root { --cyan:#5cf4ff; --pink:#ff3fc8; --ink:#07051a; }
+    * { box-sizing:border-box; }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:var(--ink); color:white; font-family:Inter,system-ui,sans-serif; }
+    canvas { display:block; width:100%; height:100%; touch-action:none; }
+    #hud { position:fixed; inset:18px 20px auto; display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; text-shadow:0 0 12px #73eaff; }
+    #brand { font-size:20px; font-weight:900; letter-spacing:.18em; }
+    #brand span { color:var(--cyan); }
+    #stats { text-align:right; font-weight:800; letter-spacing:.08em; }
+    #progress { position:fixed; left:20px; right:20px; bottom:18px; height:7px; background:#ffffff20; border:1px solid #ffffff35; border-radius:20px; overflow:hidden; }
+    #progressBar { width:0%; height:100%; background:linear-gradient(90deg,var(--cyan),var(--pink)); box-shadow:0 0 16px var(--cyan); }
+    #overlay { position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(circle,#17114b88 0%,#07051ac9 70%); transition:.25s; }
+    #overlay.hidden { opacity:0; pointer-events:none; }
+    .panel { text-align:center; }
+    h1 { margin:0; font-size:clamp(48px,10vw,108px); line-height:.82; letter-spacing:.08em; text-transform:uppercase; filter:drop-shadow(0 0 20px #5cf4ff); }
+    h1 span { display:block; color:var(--pink); font-size:.48em; letter-spacing:.38em; margin-top:.25em; }
+    button { margin-top:38px; border:2px solid var(--cyan); border-radius:999px; padding:15px 32px; background:#090629; color:white; font-weight:900; letter-spacing:.16em; box-shadow:0 0 24px #5cf4ff55,inset 0 0 16px #5cf4ff22; cursor:pointer; }
+    #hint { margin-top:18px; color:#bdfaff; font-size:12px; letter-spacing:.12em; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud"><div id="brand">NEON <span>NEXUS</span></div><div id="stats"><div id="attempt">ATTEMPT 1</div><div id="percent">0%</div></div></div>
+  <div id="progress"><div id="progressBar"></div></div>
+  <div id="overlay">
+    <div class="panel"><h1>Neon <span>Nexus</span></h1><button id="play">START RUN</button><div id="hint">SPACE / CLICK / TAP TO JUMP</div></div>
+  </div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,dpr,playing=false,dead=false,attempt=1,score=0,shake=0,best=+localStorage.neonNexusBest||0;
+const player={x:150,y:0,vy:0,size:34,rot:0};
+let distance=0,objects=[],particles=[];
+const levelLength=5200;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function reset(){player.y=H*.68-player.size;player.vy=0;player.rot=0;distance=0;objects=[];particles=[];score=0;dead=false;shake=0;
+  for(let x=650;x<levelLength;x+=240){let kind=x%720===0?'spike':(x%480===0?'double':'spike');objects.push({x,y:H*.68-10,type:kind,w:kind==='double'?72:44,h:42});}
+  for(let x=1000;x<levelLength;x+=760){objects.push({x,y:H*.68-145,type:'orb',r:18});}
+}
+function jump(){if(!playing&&!dead)returnStart();if(dead)return;
+  const ground=H*.68-player.size;
+  if(player.y>=ground-2){player.vy=-13.2;spawnParticles(player.x+player.size/2,player.y+player.size,.55);}
+}
+function returnStart(){document.getElementById('overlay').classList.add('hidden');playing=true;attempt++;document.getElementById('attempt').textContent='ATTEMPT '+attempt;reset();}
+document.getElementById('play').onclick=returnStart;
+addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='ArrowUp'){e.prevent; jump()}});
+canvas.addEventListener('pointerdown',jump);
+function spawnParticles(x,y,n){for(let i=0;i<15*n;i++)particles.push({x,y,vx:(Math.random()-.5)*7,vy:(Math.random()-1)*6,life:1,size:2+Math.random()*5,hue:Math.random()<.5?185:320})}
+function die(){if(dead)return;dead=true;playing=false;shake=12;spawnParticles(player.x+17,player.y+17,1.8);setTimeout(()=>{if(dead){reset();playing=true;}},650)}
+function update(){if(!playing)return;if(shake>0)shake*=.82;
+  distance+=5.2;const ground=H*.68-player.size;player.vy+=.72;player.y+=player.vy;if(player.y>ground){player.y=ground;player.vy=0;player.rot=Math.round(player.rot/90)*90}else{player.rot+=6}
+  const px=player.x-distance,py=player.y;
+  for(const o of objects){const x=o.x-distance;if(o.type==='spike'||o.type==='double'){let count=o.type==='double'?2:1;for(let i=0;i<count;i++){let sx=x+i*36,sy=H*.68-o.h;if(px+player.size-7>sx+5&&px+7<sx+31&&py+player.size-5>sy)return die()}}else if(o.type==='orb'){let dx=px+17-x,dy=py+17-o.y;if(Math.abs(dx)<32&&Math.abs(dy)<32&&Math.random()<.012){player.vy=-11.5;spawnParticles(x,o.y,.45)}}}
+  if(distance>=levelLength){best=Math.max(best,100);localStorage.neonNexusBest=100;playing=false;document.querySelector('#overlay h1').innerHTML='LEVEL <span>COMPLETE</span>';document.querySelector('#play').textContent='RUN AGAIN';document.getElementById('overlay').classList.remove('hidden');distance=0}
+}
+function drawGrid(){ctx.fillStyle='#08061f';ctx.fillRect(0,0,W,H);let horizon=H*.68;let offset=(distance*.45)%80;ctx.strokeStyle='#302573';ctx.lineWidth=1;
+  ctx.beginPath();for(let y=horizon;y<H;y+=(y-horizon)*.13+12){ctx.moveTo(0,y);ctx.lineTo(W,y)}for(let x=-400;x<W+400;x+=80){ctx.moveTo(W/2+(x-W/2)*.12,horizon);ctx.lineTo(W/2+(x-W/2)*1.4,H)}ctx.stroke();
+  ctx.fillStyle='#09092e';ctx.fillRect(0,horizon,W,H-horizon);ctx.fillStyle='#64efff';ctx.shadowBlur=16;ctx.shadowColor='#64efff';ctx.fillRect(0,horizon,W,3);ctx.shadowBlur=0;
+}
+function draw(){ctx.save();if(shake){ctx.translate((Math.random-.5)*shake,(Math.random-.5)*shake)}drawGrid();
+  for(const o of objects){const x=o.x-distance;if(x<-100||x>W+100)continue;if(o.type==='orb'){ctx.beginPath();ctx.arc(x,o.y,o.r,0,7);ctx.fillStyle='#ff3fc8';ctx.shadowBlur=24;ctx.shadowColor='#ff3fc8';ctx.fill();ctx.shadowBlur=0}else{let n=o.type==='double'?2:1;for(let i=0;i<n;i++){let sx=x+i*36;ctx.beginPath();ctx.moveTo(sx,H*.68);ctx.lineTo(sx+22,H*.68-o.h);ctx.lineTo(sx+44,H*.68);ctx.closePath();ctx.fillStyle='#ff4ac8';ctx.shadowBlur=18;ctx.shadowColor='#ff4ac8';ctx.fill();ctx.shadowBlur=0}}}
+  ctx.save();ctx.translate(player.x+17,player.y+17);ctx.rotate(player.rot*Math.PI/180);ctx.fillStyle='#67f6ff';ctx.shadowBlur=22;ctx.shadowColor='#67f6ff';ctx.fillRect(-17,-17,34,34);ctx.fillStyle='#161a54';ctx.fillRect(-12,-12,24,24);ctx.fillStyle='#fff';ctx.fillRect(5,-10,5,5);ctx.restore();ctx.shadowBlur=0;
+  for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.25;p.life-=.025;if(p.life<=0){particles.splice(i,1);continue}ctx.globalAlpha=p.life;ctx.fillStyle=`hsl(${p.hue},100%,65%)`;ctx.fillRect(p.x,p.y,p.size,p.size)}ctx.globalAlpha=1;
+  ctx.restore();const pct=Math.min(100,Math.floor(distance/levelLength*100));document.getElementById('percent').textContent=pct+'%';document.getElementById('progressBar').style.width=pct+'%'}
+function loop(){update();draw();requestAnimationFrame(loop)}reset();loop();
+</script>
+</body>
+</html>
